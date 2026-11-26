@@ -392,6 +392,11 @@ export class FirebaseAIClient implements AIClient {
     const { ai, app } = await this.load();
     const backend = new ai.GoogleAIBackend();
     const aiInstance = ai.getAI(app, { backend });
+    // NOTE (Day 2, verified live 26 Nov): do NOT add `thinkingLevel` here.
+    // The SDK type allows it, but the live backend rejects the request with
+    // 400 "Unknown name thinkingLevel at 'generation_config': Cannot find
+    // field" — the field is not supported on this endpoint/model. The model
+    // runs at its default thinking level; latency is handled by timeouts.
     const inCloudParams = {
       model: CLOUD_MODEL,
       generationConfig: forDiagnosis
@@ -399,10 +404,9 @@ export class FirebaseAIClient implements AIClient {
             responseMimeType: 'application/json',
             responseJsonSchema: diagnosisJsonSchema,
             temperature: 0.2,
-            thinkingLevel: 'low' as const,
             maxOutputTokens: 2048,
           }
-        : { temperature: 0.3, thinkingLevel: 'low' as const, maxOutputTokens: 1024 },
+        : { temperature: 0.3, maxOutputTokens: 1024 },
     };
     // Hybrid call: one getGenerativeModel() wraps both worlds.
     return ai.getGenerativeModel(aiInstance, {
