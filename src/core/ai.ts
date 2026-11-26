@@ -350,6 +350,39 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
   });
 }
 
+export type AppCheckMode =
+  | { kind: 'none' }
+  | { kind: 'debug'; siteKey: string }
+  | { kind: 'recaptcha'; siteKey: string };
+
+/**
+ * Decide which App Check provider to use, from env alone (pure — unit-tested).
+ *
+ * - `debug`: VITE_FIREBASE_APPCHECK_DEBUG_TOKEN === 'true' (localhost dev
+ *   only). The provider arg keeps the old passthrough: the configured
+ *   reCAPTCHA key when set, otherwise the literal 'debug'. The debug token
+ *   flag takes precedence at token exchange, so the site key value is
+ *   irrelevant in this mode — but the expression is preserved verbatim.
+ * - `recaptcha`: production (deployed URL). Debug flag off AND a non-empty
+ *   VITE_FIREBASE_RECAPTCHA_KEY → ReCaptchaEnterpriseProvider(siteKey).
+ *   This is the ONLY way live AI works on a deployed URL: enforcement for
+ *   firebasevertexai.googleapis.com is ON, and without a valid token every
+ *   AI call fails 401 (same as localhost before the debug token was
+ *   registered).
+ * - `none`: no App Check at all (e.g. mock mode, or live without any key).
+ */
+export function resolveAppCheckMode(env: {
+  VITE_FIREBASE_APPCHECK_DEBUG_TOKEN?: string;
+  VITE_FIREBASE_RECAPTCHA_KEY?: string;
+}): AppCheckMode {
+  if (env.VITE_FIREBASE_APPCHECK_DEBUG_TOKEN === 'true') {
+    return { kind: 'debug', siteKey: env.VITE_FIREBASE_RECAPTCHA_KEY || 'debug' };
+  }
+  const key = (env.VITE_FIREBASE_RECAPTCHA_KEY ?? '').trim();
+  if (key) return { kind: 'recaptcha', siteKey: key };
+  return { kind: 'none' };
+}
+
 export class FirebaseAIClient implements AIClient {
   readonly kind = 'live' as const;
   private aiPromise: Promise<LoadedFirebase> | null = null;
@@ -371,14 +404,16 @@ export class FirebaseAIClient implements AIClient {
           appMod.getApps().length > 0
             ? appMod.getApp()
             : appMod.initializeApp(config);
-        // App Check (Debug Provider on localhost): only when explicitly opted in.
-        if (import.meta.env.VITE_FIREBASE_APPCHECK_DEBUG_TOKEN === 'true') {
+        // App Check: debug provider on localhost (opt-in), reCAPTCHA
+        // Enterprise on a deployed URL. See resolveAppCheckMode().
+        const appCheckMode = resolveAppCheckMode(import.meta.env);
+        if (appCheckMode.kind !== 'none') {
           const appCheckMod = await import('firebase/app-check');
-          (globalThis as unknown as { FIREBASE_APPCHECK_DEBUG_TOKEN?: boolean }).FIREBASE_APPCHECK_DEBUG_TOKEN = true;
+          if (appCheckMode.kind === 'debug') {
+            (globalThis as unknown as { FIREBASE_APPCHECK_DEBUG_TOKEN?: boolean }).FIREBASE_APPCHECK_DEBUG_TOKEN = true;
+          }
           appCheckMod.initializeAppCheck(app, {
-            provider: new appCheckMod.ReCaptchaEnterpriseProvider(
-              (import.meta.env.VITE_FIREBASE_RECAPTCHA_KEY as string) || 'debug',
-            ),
+            provider: new appCheckMod.ReCaptchaEnterpriseProvider(appCheckMode.siteKey),
             isTokenAutoRefreshEnabled: true,
           });
         }
