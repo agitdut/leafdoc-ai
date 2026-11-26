@@ -155,6 +155,25 @@ licensed. Full sources: [`public/samples/SOURCES.md`](public/samples/SOURCES.md)
 Mock answers are labelled as mock everywhere they appear; nothing in mock mode
 pretends to be a real diagnosis.
 
+## Live verification (26 Nov 2026)
+
+Verified end-to-end against a real Firebase project (`leafdoc-feb20`, Gemini
+Developer API, App Check debug token registered):
+
+- Tomato late blight photo → structured JSON: Late blight (*Phytophthora
+  infestans*), **92% confidence**, severity **High**, urgency **"Act today"**,
+  in **7.7 s**, badge "Cloud · Gemini Flash".
+- Care Chat ("How often should I water it?") → grounded answer in **3.8 s**,
+  badge "Cloud · Gemini Flash", with an honest note that on-device was
+  unavailable.
+- Gemini Nano was **not available** on the test machine (headless Chromium),
+  so chat fell back to the cloud and said so — no on-device claim is made
+  from this run. On a desktop Chrome with "On-device AI" enabled, chat
+  prefers Nano.
+- Screenshots: [`docs/screenshots/04-diagnosis-live.png`](docs/screenshots/04-diagnosis-live.png),
+  [`docs/screenshots/05-chat-live.png`](docs/screenshots/05-chat-live.png).
+- 46/46 unit tests + production build pass in live mode.
+
 ## References
 
 - Firebase AI Logic docs — https://firebase.google.com/docs/ai-logic
